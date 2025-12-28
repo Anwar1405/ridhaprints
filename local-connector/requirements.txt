@@ -1,0 +1,8 @@
+firebase-admin
+pywin32
+requests
+google-cloud-firestore
+Pillow
+pypdf
+python-docx
+python-dotenv
