@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Progress } from '@/components/ui/progress';
-import { ArrowLeft, ArrowRight, Check, CheckCircle, FileUp, FlipHorizontal, FlipVertical, Image as ImageIcon, Loader2, Minus, Palette, Phone, Plus, Printer as PrinterIcon, RefreshCw, Trash2, User, XCircle, PlusCircle, Settings2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle, ChevronLeft, ChevronRight, FileUp, FlipHorizontal, FlipVertical, Image as ImageIcon, Loader2, Minus, Palette, Phone, Plus, Printer as PrinterIcon, RefreshCw, Trash2, User, XCircle, PlusCircle, Settings2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { PrintJob, Printer, Pricing, FileInJob, ImageLayout, ImageFile } from '@/lib/types';
 import { getPageCountForWordFile, createPrintJob } from '@/lib/firebase/actions';
@@ -69,12 +69,12 @@ interface FileDetails {
 const paperSizes: FileInJob['paperSize'][] = ['A4', 'A3', 'A2', 'A1', 'A0'];
 const isLargeFormat = (paperSize?: FileInJob['paperSize']) => paperSize === 'A2' || paperSize === 'A1' || paperSize === 'A0';
 
-const layoutOptions: { value: ImageLayout['type']; label: string; photosPerPage: number, grid: [number, number] }[] = [
-  { value: 'full-page', label: 'Full Page (1)', photosPerPage: 1, grid: [1, 1] },
-  { value: '2-up', label: '10 x 15 cm (2)', photosPerPage: 2, grid: [1, 2] },
-  { value: '4-up', label: '9 x 13 cm (4)', photosPerPage: 4, grid: [2, 2] },
-  { value: '9-up', label: 'Wallet (9)', photosPerPage: 9, grid: [3, 3] },
-  { value: 'contact-sheet', label: 'Contact Sheet (35)', photosPerPage: 35, grid: [5, 7] },
+const layoutOptions: { value: ImageLayout['type']; label: string; subtitle: string; photosPerPage: number, grid: [number, number] }[] = [
+  { value: 'full-page', label: 'Full Page', subtitle: '1 photo per page', photosPerPage: 1, grid: [1, 1] },
+  { value: '2-up', label: '2 per Page', subtitle: '~prints 2-up', photosPerPage: 2, grid: [1, 2] },
+  { value: '4-up', label: '4 per Page', subtitle: '~prints 4-up', photosPerPage: 4, grid: [2, 2] },
+  { value: '9-up', label: '9 per Page', subtitle: 'Wallet size', photosPerPage: 9, grid: [3, 3] },
+  { value: 'contact-sheet', label: 'Contact Sheet', subtitle: '35 per page', photosPerPage: 35, grid: [5, 7] },
 ];
 
 
@@ -108,6 +108,7 @@ export function OrderForm({ initialPrinters, currentStep, setStep }: OrderFormPr
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [printers, setPrinters] = useState<Printer[]>(initialPrinters);
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [previewPages, setPreviewPages] = useState<Record<string, number>>({});
 
   // Use refs to store rotation indices to persist them across re-renders without causing re-renders themselves
   const rotationIndices = useRef(new Map<string, number>());
@@ -407,8 +408,8 @@ export function OrderForm({ initialPrinters, currentStep, setStep }: OrderFormPr
     if(lastSuccessfulJobs) setLastSuccessfulJobs(null);
 
     const newFileDetails: FileDetails[] = newFiles.map(file => {
-      const isImage = file.type.startsWith('image/');
-      const isWord = file.type.includes('wordprocessingml');
+      const isImage = file.type.startsWith('image/') || /\.(heic|heif|heics|heifs|avif|webp|png|jpe?g|gif|bmp|tiff?)$/i.test(file.name);
+      const isWord = file.type.includes('wordprocessingml') || /\.docx?$/i.test(file.name);
       
       const fileId = uuidv4();
       const subFile: SubFileDetails = {
@@ -1008,7 +1009,7 @@ export function OrderForm({ initialPrinters, currentStep, setStep }: OrderFormPr
          <div className="space-y-2 pt-4">
             <Label htmlFor="file-upload" className="font-semibold">Upload More Files</Label>
             <div className="relative">
-                <Input id="file-upload" type="file" ref={fileInputRef} accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,image/*" onChange={handleFileChange} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" multiple />
+                <Input id="file-upload" type="file" ref={fileInputRef} accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.gif,.bmp,.tiff,.tif,image/*" onChange={handleFileChange} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" multiple />
                 <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center bg-white hover:bg-gray-50 cursor-pointer">
                     <FileUp className="mx-auto h-12 w-12 text-gray-400" />
                     <p className="mt-2 text-sm text-muted-foreground">Click or drag to upload</p>
@@ -1095,71 +1096,192 @@ export function OrderForm({ initialPrinters, currentStep, setStep }: OrderFormPr
             <p className="font-semibold text-center mb-4 pt-1">{file.isGroup ? (file.imageFiles.length > 1 ? `Image Collage (${file.imageFiles.length} photos)` : file.imageFiles[0]?.originalFile.name || 'Image') : file.originalFile?.name}</p>
 
             {file.isImageFile ? (
-              // IMAGE LAYOUT
-              <div className="grid md:grid-cols-2 gap-8">
+              // IMPROVED IMAGE LAYOUT
+              <div className="space-y-6">
+                {/* Layout Selection - Visual Grid Cards */}
                 <div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label>Layout</Label>
-                      <Select value={file.imageLayout.type} onValueChange={(v) => updateFileDetails(file.id, { imageLayout: { ...file.imageLayout, type: v as any } })}>
-                        <SelectTrigger className="bg-white"><SelectValue placeholder="Select a layout" /></SelectTrigger>
-                        <SelectContent>
-                          {layoutOptions.map(opt => (
-                            <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <Label className="font-semibold">Layout</Label>
+                      <p className="text-xs text-muted-foreground">How many photos per page</p>
                     </div>
                   </div>
-                  <div className="space-y-2 mt-4">
-                    <Label>Orientation</Label>
-                    <RadioGroup value={file.orientation} onValueChange={(v) => updateFileDetails(file.id, { orientation: v as any })} className="mt-2 grid grid-cols-3 gap-4">
-                       <Label htmlFor={`auto-${file.id}`} className={cn("border rounded-md p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors", file.orientation === 'auto' ? 'bg-primary/20 border-primary ring-2 ring-primary' : 'bg-white hover:bg-gray-50')}>
-                        <RadioGroupItem value="auto" id={`auto-${file.id}`} className="sr-only"/>
-                        <Settings2 className="w-5 h-5"/>
-                        <span>Auto</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                    {layoutOptions.map(opt => {
+                      const isSelected = file.imageLayout.type === opt.value;
+                      const cols = file.orientation === 'portrait' ? opt.grid[0] : opt.grid[1];
+                      const rows = file.orientation === 'portrait' ? opt.grid[1] : opt.grid[0];
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => { updateFileDetails(file.id, { imageLayout: { ...file.imageLayout, type: opt.value } }); setPreviewPages(prev => ({ ...prev, [file.id]: 0 })); }}
+                          className={cn(
+                            "border-2 rounded-xl p-3 text-center cursor-pointer transition-all",
+                            isSelected ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary" : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
+                          )}
+                        >
+                          <div
+                            className="grid gap-0.5 mx-auto mb-2"
+                            style={{
+                              gridTemplateColumns: `repeat(${Math.min(cols, 4)}, 1fr)`,
+                              gridTemplateRows: `repeat(${Math.min(rows, 4)}, 1fr)`,
+                              width: 56,
+                              height: 68,
+                            }}
+                          >
+                            {Array.from({ length: Math.min(opt.photosPerPage, 16) }).map((_, i) => (
+                              <div key={i} className={cn("rounded-sm", isSelected ? "bg-primary/30" : "bg-gray-300")} />
+                            ))}
+                          </div>
+                          <div className="text-sm font-medium leading-tight">{opt.label}</div>
+                          <div className="text-[10px] text-muted-foreground leading-tight">{opt.subtitle}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Orientation + Fit in a row */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Orientation */}
+                  <div>
+                    <Label className="font-semibold">Orientation</Label>
+                    <p className="text-xs text-muted-foreground mb-2">Page orientation for this file</p>
+                    <RadioGroup value={file.orientation} onValueChange={(v) => { updateFileDetails(file.id, { orientation: v as any }); setPreviewPages(prev => ({ ...prev, [file.id]: 0 })); }} className="grid grid-cols-3 gap-2">
+                      <Label htmlFor={`auto-${file.id}`} className={cn("border-2 rounded-lg p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all", file.orientation === 'auto' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-gray-200 bg-white hover:border-gray-300')}>
+                        <RadioGroupItem value="auto" id={`auto-${file.id}`} className="sr-only" />
+                        <Settings2 className="w-5 h-5 text-muted-foreground" />
+                        <span className="text-sm font-medium">Auto</span>
+                        <span className="text-[10px] text-muted-foreground leading-tight">Match photo</span>
                       </Label>
-                      <Label htmlFor={`portrait-${file.id}`} className={cn("border rounded-md p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors", file.orientation === 'portrait' ? 'bg-primary/20 border-primary ring-2 ring-primary' : 'bg-white hover:bg-gray-50')}>
-                        <RadioGroupItem value="portrait" id={`portrait-${file.id}`} className="sr-only"/>
-                        <div className="w-10 h-14 border-2 border-dashed rounded" />
-                        <span>Portrait</span>
+                      <Label htmlFor={`portrait-${file.id}`} className={cn("border-2 rounded-lg p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all", file.orientation === 'portrait' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-gray-200 bg-white hover:border-gray-300')}>
+                        <RadioGroupItem value="portrait" id={`portrait-${file.id}`} className="sr-only" />
+                        <div className="w-7 h-10 border-2 border-current rounded" />
+                        <span className="text-sm font-medium">Portrait</span>
+                        <span className="text-[10px] text-muted-foreground leading-tight">Tall page</span>
                       </Label>
-                      <Label htmlFor={`landscape-${file.id}`} className={cn("border rounded-md p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors", file.orientation === 'landscape' ? 'bg-primary/20 border-primary ring-2 ring-primary' : 'bg-white hover:bg-gray-50')}>
-                        <RadioGroupItem value="landscape" id={`landscape-${file.id}`} className="sr-only"/>
-                        <div className="w-14 h-10 border-2 border-dashed rounded" />
-                        <span>Landscape</span>
+                      <Label htmlFor={`landscape-${file.id}`} className={cn("border-2 rounded-lg p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all", file.orientation === 'landscape' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-gray-200 bg-white hover:border-gray-300')}>
+                        <RadioGroupItem value="landscape" id={`landscape-${file.id}`} className="sr-only" />
+                        <div className="w-10 h-7 border-2 border-current rounded" />
+                        <span className="text-sm font-medium">Landscape</span>
+                        <span className="text-[10px] text-muted-foreground leading-tight">Wide page</span>
                       </Label>
                     </RadioGroup>
                   </div>
-                  <div className="flex items-center space-x-2 mt-4">
-                    <Checkbox id={`fit-${file.id}`} checked={file.imageLayout.fit === 'contain'} onCheckedChange={(checked) => updateFileDetails(file.id, { imageLayout: { ...file.imageLayout, fit: checked ? 'contain' : 'cover' } })} />
-                    <Label htmlFor={`fit-${file.id}`}>Fit picture to frame (prevents cropping)</Label>
+
+                  {/* Fit Mode */}
+                  <div>
+                    <Label className="font-semibold">Image Fit</Label>
+                    <p className="text-xs text-muted-foreground mb-2">How photos fill their frame</p>
+                    <RadioGroup value={file.imageLayout.fit} onValueChange={(v) => updateFileDetails(file.id, { imageLayout: { ...file.imageLayout, fit: v as any } })} className="grid grid-cols-2 gap-2">
+                      <Label htmlFor={`contain-${file.id}`} className={cn("border-2 rounded-lg p-3 flex items-start gap-3 cursor-pointer transition-all h-full", file.imageLayout.fit === 'contain' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-gray-200 bg-white hover:border-gray-300')}>
+                        <RadioGroupItem value="contain" id={`contain-${file.id}`} className="sr-only" />
+                        <div className="w-10 h-10 bg-gray-100 rounded flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <div className="w-6 h-6 bg-gray-400 rounded-sm" />
+                        </div>
+                        <div className="text-left">
+                          <div className="text-sm font-medium">Fit</div>
+                          <div className="text-[10px] text-muted-foreground leading-tight">Whole photo visible, may have white borders</div>
+                        </div>
+                      </Label>
+                      <Label htmlFor={`cover-${file.id}`} className={cn("border-2 rounded-lg p-3 flex items-start gap-3 cursor-pointer transition-all h-full", file.imageLayout.fit === 'cover' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-gray-200 bg-white hover:border-gray-300')}>
+                        <RadioGroupItem value="cover" id={`cover-${file.id}`} className="sr-only" />
+                        <div className="w-10 h-10 bg-gray-100 rounded flex items-center justify-center flex-shrink-0 mt-0.5 overflow-hidden">
+                          <div className="w-8 h-8 bg-gray-400 rounded-sm flex-shrink-0" />
+                        </div>
+                        <div className="text-left">
+                          <div className="text-sm font-medium">Cover</div>
+                          <div className="text-[10px] text-muted-foreground leading-tight">Fills the frame, edges may be cropped</div>
+                        </div>
+                      </Label>
+                    </RadioGroup>
                   </div>
                 </div>
-                <div className="bg-gray-200 rounded-lg flex items-center justify-center p-4 relative">
-                  <div className={cn("bg-white shadow-lg rounded-md w-full relative", file.orientation === 'portrait' ? "aspect-[210/297]" : "aspect-[297/210]")}>
-                    <div
-                      className="grid gap-0.5 p-0.5 h-full w-full"
-                      style={{
-                        gridTemplateColumns: `repeat(${file.orientation === 'portrait' ? (layoutOptions.find(l => l.value === file.imageLayout.type)?.grid[0] || 1) : (layoutOptions.find(l => l.value === file.imageLayout.type)?.grid[1] || 1)}, 1fr)`,
-                        gridTemplateRows: `repeat(${file.orientation === 'portrait' ? (layoutOptions.find(l => l.value === file.imageLayout.type)?.grid[1] || 1) : (layoutOptions.find(l => l.value === file.imageLayout.type)?.grid[0] || 1)}, 1fr)`,
-                      }}
-                    >
-                      {Array.from({ length: Math.min(file.imageFiles.length, file.imageLayout.photosPerPage) }).map((_, i) => (
-                        <div key={i} className="bg-gray-100 flex items-center justify-center overflow-hidden relative">
-                          {file.imageFiles[i]?.previewUrl && (
-                            <Image
-                              src={file.imageFiles[i].previewUrl!}
-                              alt="preview"
-                              fill
-                              className={cn("h-full w-full", file.imageLayout.fit === 'contain' ? 'object-contain' : 'object-cover')}
-                            />
+
+                {/* Print Preview */}
+                {(() => {
+                  const layout = layoutOptions.find(l => l.value === file.imageLayout.type)!;
+                  const cols = file.orientation === 'portrait' ? layout.grid[0] : layout.grid[1];
+                  const rows = file.orientation === 'portrait' ? layout.grid[1] : layout.grid[0];
+                  const totalPages = Math.ceil(file.imageFiles.length / layout.photosPerPage);
+                  const currentPage = previewPages[file.id] || 0;
+                  const startIdx = currentPage * layout.photosPerPage;
+                  const pageImages = file.imageFiles.slice(startIdx, startIdx + layout.photosPerPage);
+                  return (
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <Label className="font-semibold">Print Preview</Label>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {file.imageFiles.length} photo{file.imageFiles.length !== 1 ? 's' : ''} &middot; {totalPages} page{totalPages !== 1 ? 's' : ''} &middot; {file.copies} cop{file.copies > 1 ? 'ies' : 'y'}
+                        </span>
+                      </div>
+                      <div className="bg-gray-100 rounded-xl p-4 md:p-6 overflow-auto">
+                        <div className="flex flex-col items-center gap-4">
+                          <div className={cn(
+                            "bg-white shadow-lg rounded-md relative flex-shrink-0",
+                            file.orientation === 'portrait' ? "w-full max-w-[280px] aspect-[210/297]" : "w-full max-w-[360px] aspect-[297/210]"
+                          )}>
+                            <div className="absolute inset-[8%]">
+                              <div
+                                className="grid h-full w-full gap-px"
+                                style={{
+                                  gridTemplateColumns: `repeat(${cols}, 1fr)`,
+                                  gridTemplateRows: `repeat(${rows}, 1fr)`,
+                                }}
+                              >
+                                {Array.from({ length: Math.min(pageImages.length, layout.photosPerPage) }).map((_, i) => {
+                                  const img = pageImages[i];
+                                  return (
+                                    <div key={i} className="bg-gray-50 flex items-center justify-center overflow-hidden relative rounded-sm border border-gray-100">
+                                      {img?.previewUrl ? (
+                                        <Image
+                                          src={img.previewUrl}
+                                          alt=""
+                                          fill
+                                          className={file.imageLayout.fit === 'contain' ? 'object-contain p-0.5' : 'object-cover'}
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center">
+                                          <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                          {totalPages > 1 && (
+                            <div className="flex items-center gap-3">
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 bg-white"
+                                disabled={currentPage === 0}
+                                onClick={() => setPreviewPages(prev => ({ ...prev, [file.id]: currentPage - 1 }))}
+                              >
+                                <ChevronLeft className="h-4 w-4" />
+                              </Button>
+                              <span className="text-sm font-medium min-w-[80px] text-center tabular-nums">
+                                {currentPage + 1} / {totalPages}
+                              </span>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 bg-white"
+                                disabled={currentPage >= totalPages - 1}
+                                onClick={() => setPreviewPages(prev => ({ ...prev, [file.id]: currentPage + 1 }))}
+                              >
+                                <ChevronRight className="h-4 w-4" />
+                              </Button>
+                            </div>
                           )}
                         </div>
-                      ))}
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
             ) : (
               // DOCUMENT LAYOUT
